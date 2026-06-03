@@ -1,4 +1,4 @@
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
 const PLATFORMS = ["YouTube", "Instagram"];
 const FUNNELS = [
@@ -377,6 +377,8 @@ function CarouselView({ text }) {
 
 export default function App() {
   const [ideas, setIdeas] = useState(INIT);
+  const [loaded, setLoaded] = useState(false);
+  const saveTimer = useRef();
   const [kb, setKb] = useState("");
   const [view, setView] = useState("bank");
   const [showSettings, setShowSettings] = useState(false);
@@ -396,6 +398,32 @@ export default function App() {
   const [chatLoad, setChatLoad] = useState(false);
   const chatEndRef = useRef();
   const fileRef = useRef();
+
+  // Загружаем общий банк идей с сервера при открытии приложения,
+  // чтобы любой пользователь по ссылке видел один и тот же список.
+  useEffect(function() {
+    fetch("/api/ideas")
+      .then(function(r) { return r.ok ? r.json() : null; })
+      .then(function(d) {
+        if (d && Array.isArray(d.ideas)) setIdeas(d.ideas);
+      })
+      .catch(function() {})
+      .finally(function() { setLoaded(true); });
+  }, []);
+
+  // Любое изменение идей сохраняем обратно в общее хранилище (с небольшой задержкой).
+  useEffect(function() {
+    if (!loaded) return;
+    if (saveTimer.current) clearTimeout(saveTimer.current);
+    saveTimer.current = setTimeout(function() {
+      fetch("/api/ideas", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ideas: ideas }),
+      }).catch(function() {});
+    }, 600);
+    return function() { if (saveTimer.current) clearTimeout(saveTimer.current); };
+  }, [ideas, loaded]);
 
   const saveKey = function(k) {
     setApiKeyInput(k);
