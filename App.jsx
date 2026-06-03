@@ -79,11 +79,17 @@ function CircleScore({ score, size }) {
 }
 
 function Inline({ text }) {
-  const parts = text.split(/(\*\*[^*]+\*\*)/);
+  // Чистим оформление: длинные тире -> обычный дефис, убираем решётки и
+  // лишние звёздочки, оставляя только **жирный**.
+  let s = String(text)
+    .replace(/[—–]/g, "-")        // длинные тире (— –) -> короткий дефис
+    .replace(/`/g, "")             // обратные кавычки
+    .replace(/\*{3,}/g, "**");    // *** -> **
+  const parts = s.split(/(\*\*[^*]+\*\*)/);
   return parts.map((p, i) =>
     p.startsWith("**") && p.endsWith("**")
       ? <strong key={i} style={{ fontWeight: 900, color: C.ink }}>{p.slice(2, -2)}</strong>
-      : p
+      : p.replace(/\*/g, "").replace(/#/g, "")  // убираем одиночные * и #
   );
 }
 
@@ -94,7 +100,16 @@ function Markdown({ text }) {
   for (const line of lines) {
     const t = line.trim();
     if (!t) { out.push(<div key={k++} style={{ height: 8 }} />); continue; }
-    const nm = t.match(/^(\d+)\.\s+(.+)/);
+    const hm = t.match(/^#{1,6}\s+(.+)/);
+    if (hm) {
+      out.push(
+        <div key={k++} style={{ fontSize: 15, fontWeight: 900, color: C.ink, margin: "12px 0 6px", lineHeight: 1.4 }}>
+          <Inline text={hm[1]} />
+        </div>
+      );
+      continue;
+    }
+    const nm = t.match(/^(\d+)[.)]\s+(.+)/);
     if (nm) {
       out.push(
         <div key={k++} style={{ display: "flex", gap: 10, marginBottom: 8, alignItems: "flex-start" }}>
@@ -104,7 +119,7 @@ function Markdown({ text }) {
       );
       continue;
     }
-    const bm = t.match(/^[-*]\s+(.+)/);
+    const bm = t.match(/^[-*•]\s+(.+)/);
     if (bm) {
       out.push(
         <div key={k++} style={{ display: "flex", gap: 10, marginBottom: 6, alignItems: "flex-start" }}>
@@ -171,7 +186,7 @@ async function apiCall(system, user) {
 
 async function askPolina(q, kb, history) {
   const ctx = findChunks(q, kb);
-  const sys = "Ты Полина, детский эксперт по образованию.\n\nАудитория: " + AUDIENCE + "\n\nБаза знаний:\n" + (ctx || "Отвечай как эксперт по детской педагогике.") + "\n\nПравила: тепло и по существу, развернуто 150-200 слов, нумерованные пункты 1. 2. 3., выделяй ключевые слова через **слово**, разделяй блоки пустой строкой, в конце итог.";
+  const sys = "Ты Полина, детский эксперт по образованию.\n\nАудитория: " + AUDIENCE + "\n\nБаза знаний:\n" + (ctx || "Отвечай как эксперт по детской педагогике.") + "\n\nПравила: тепло и по существу, развернуто 150-200 слов, нумерованные пункты 1. 2. 3., выделяй ключевые слова ТОЛЬКО через **слово** (две звёздочки), разделяй блоки пустой строкой, в конце итог. НЕ используй символы # и одиночные *, не используй длинные тире (—) - пиши обычными предложениями.";
   const clean = history.filter(m => m.text && !m.text.startsWith("Ошибка"));
   let dialog = "";
   for (const m of clean) {
@@ -191,8 +206,13 @@ const ANTI_AI_RULES = "СТИЛЬ ТЕКСТА — ПРАВИЛА (соблюд�
   "- Копируй длину предложений, выбор слов, способ подачи мысли из базы знаний\n" +
   "- Если в базе знаний академичный стиль — пиши академично. Если разговорный — разговорно.\n" +
   "- Автор пишет как эксперт, которому доверяют, а не как продавец\n\n" +
+  "ОФОРМЛЕНИЕ ТЕКСТА (строго):\n" +
+  "- НЕ используй символы Markdown: никаких # для заголовков, никаких одиночных * \n" +
+  "- Для выделения мысли используй ТОЛЬКО **жирный** (две звёздочки с двух сторон)\n" +
+  "- Списки оформляй так: с новой строки '1. ', '2. ' для нумерованных или '- ' для маркированных\n" +
+  "- Разделяй смысловые блоки пустой строкой, а не линиями и не символами\n\n" +
   "ЗАПРЕЩЕНО:\n" +
-  "- Длинные тире (—)\n" +
+  "- Длинные тире (—) и среднее тире (–) — вместо них обычные предложения или короткий дефис\n" +
   "- Смайлики и эмодзи\n" +
   "- Конструкции 'Вы думали X, а на самом деле Y'\n" +
   "- 'Это не просто X, это Y'\n" +
@@ -353,7 +373,7 @@ function CarouselView({ text }) {
               {slide.pic && (
                 <div style={{ background: C.white, borderRadius: 10, padding: "8px 12px", border: "1.5px solid " + C.border, display: "flex", gap: 8, alignItems: "flex-start" }}>
                   <div style={{ fontSize: 11, color: C.rose, fontWeight: 900, flexShrink: 0, marginTop: 1 }}>ФОТО</div>
-                  <div style={{ fontSize: 12, color: C.mid, fontWeight: 600, lineHeight: 1.5 }}>{slide.pic}</div>
+                  <div style={{ fontSize: 12, color: C.mid, fontWeight: 600, lineHeight: 1.5 }}><Inline text={slide.pic} /></div>
                 </div>
               )}
             </div>
@@ -363,7 +383,7 @@ function CarouselView({ text }) {
       {description && (
         <div style={{ background: C.lavP, borderRadius: 16, padding: 14, border: "1.5px solid " + C.lav }}>
           <div style={{ fontSize: 10, fontWeight: 900, color: "#5A42B8", letterSpacing: 1.5, marginBottom: 8 }}>ОПИСАНИЕ ПОСТА</div>
-          <div style={{ fontSize: 13, color: C.ink, fontWeight: 600, lineHeight: 1.6 }}>{description}</div>
+          <div style={{ fontSize: 13, color: C.ink, fontWeight: 600, lineHeight: 1.6 }}><Markdown text={description} /></div>
         </div>
       )}
       {slides.length === 0 && (
